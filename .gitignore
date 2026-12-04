@@ -25,3 +25,11 @@ datasets/
 *.tar.gz
 *.zip
 *.sha256
+shared-prefix.json
+rollout-progress.json
+result.json
+results.json
+protocol.json
+summary.json
+trajectory.json
+episodes.jsonl
