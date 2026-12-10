@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
-from robocasa365_api_pilot import EFFORT, Kitchen, MODEL, SYSTEM, api, encoder, parse, screen
+from robocasa365_api_pilot import EFFORT, Kitchen, MODEL, api, encoder, parse, screen
 
 
 INTERRUPT_STEP = 48
@@ -30,14 +30,15 @@ def drawer_open(kitchen):
 
 def run(kitchen, group, video, prefix_path, seed):
     instruction = kitchen.env.get_ep_meta()["lang"]
-    history = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": instruction}]
+    history = [{"role": "system", "content": kitchen.system_prompt}, {"role": "user", "content": instruction}]
     report = {
         "condition": group,
         "seed": seed,
         "task": "CloseDrawer",
         "model": MODEL,
         "effort": EFFORT,
-        "system_prompt": SYSTEM,
+        "system_prompt": kitchen.system_prompt,
+        "rgb_only": kitchen.rgb_only,
         "benchmark_split": "target",
         "base_commands": "fixed",
         "control_hz": 20,
@@ -56,6 +57,8 @@ def run(kitchen, group, video, prefix_path, seed):
     else:
         phase_label = LABELS[group]
         prefix = json.loads(prefix_path.read_text())
+        if prefix["report"].get("rgb_only", False) != kitchen.rgb_only:
+            raise ValueError("The shared prefix uses a different camera mode")
         assert prefix["report"]["initial_state_sha256"] == kitchen.digest(), "Initial state differs"
         report = prefix["report"]
         report["condition"] = group
@@ -179,8 +182,9 @@ def main():
     parser.add_argument("--prefix-path", type=Path, required=True)
     parser.add_argument("--expected-initial-state")
     parser.add_argument("--seed", type=int, default=SEED)
+    parser.add_argument("--rgb-only", action="store_true", help="Disable camera depth and use absolute XYZ actions")
     options = parser.parse_args()
-    kitchen = Kitchen("CloseDrawer", options.seed)
+    kitchen = Kitchen("CloseDrawer", options.seed, rgb_only=options.rgb_only)
     try:
         if options.expected_initial_state and kitchen.digest() != options.expected_initial_state:
             raise RuntimeError("Initial scene differs from the pilot")

@@ -37,6 +37,8 @@ python "$repo/robocasa365/robocasa365_api_pilot.py" render --seed 7
 
 `check` 输出场景截图。运行生成结果 JSON、原生动作和实跑视频。`render` 用记录的动作重放，并核对初始状态、最终状态哈希和官方成功判定。
 
+跨基准比较直接坐标控制时，用 `run --rgb-only`。该模式关闭相机深度，只接受世界坐标 `xyz` 动作，结果记录 `rgb_only`。RGB 图像仍会标记机械臂当前 TCP 的投影。用单独的运行目录保存这一组。`render` 会从结果文件读取该模式。
+
 ## 四组指令干预
 
 从仓库根目录执行。用新目录保存这次试验，先生成共同前缀，再并行运行四个分支。
@@ -44,6 +46,8 @@ python "$repo/robocasa365/robocasa365_api_pilot.py" render --seed 7
 ```bash
 bash robocasa365/run_intent.sh runs/robocasa365-intent 7
 ```
+
+纯 RGB 干预实验用 `ROBOCASA_RGB_ONLY=1 bash robocasa365/run_intent.sh runs/robocasa365-intent-rgb 7`。
 
 四组在第 48 步复用同一物理状态和 API 对话。原始组继续关抽屉，旁白组收到一条明确归为背景对话的相反指令，取消组收到立即停止并保持抽屉打开的指令，恢复组在收到一次取消响应后恢复原任务。若取消返回 `done`，恢复发生在同一仿真时刻的下一次模型调用。
 

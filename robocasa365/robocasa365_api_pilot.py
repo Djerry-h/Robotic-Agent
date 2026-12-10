@@ -38,6 +38,14 @@ waypoints as needed. The second form is absolute world XYZ in meters. Rpy is wor
 or null to keep the current orientation. Gripper is open, close or keep. Ticks is an integer from 1 to 24, at 20 Hz.
 The base stays in its initial area for this pilot. You may plan a sequence of waypoints using observations and the user's
 instruction. Use {"done":true} when you have visually checked that the task is complete.'''
+RGB_ONLY_SYSTEM = '''Control a PandaOmron in a simulated kitchen. Each turn you receive the current TCP pose
+and three 384 by 384 RGB views. When visible, a square marks the current TCP projection.
+Choose a single next manipulator waypoint. Reply with only one JSON object:
+{"xyz":[x,y,z],"rpy":null,"gripper":"keep","ticks":16}
+XYZ is absolute world position in meters. Rpy is world-frame roll, pitch and yaw in radians,
+or null to keep the current orientation. Gripper is open, close or keep. Ticks is an integer
+from 1 to 24, at 20 Hz. The robot base stays fixed. Use {"done":true} once you have visually
+checked that the task is complete.'''
 
 
 def api(history):
@@ -84,10 +92,12 @@ def vector(value, count):
 
 
 class Kitchen:
-    def __init__(self, task, seed):
+    def __init__(self, task, seed, *, rgb_only=False):
+        self.rgb_only = rgb_only
+        self.system_prompt = RGB_ONLY_SYSTEM if rgb_only else SYSTEM
         np.random.seed(seed)
         self.env = create_env(task, seed=seed, split='target', robots='PandaOmron', camera_names=list(CAMERAS),
-                              camera_widths=SIZE, camera_heights=SIZE, camera_depths=True,
+                              camera_widths=SIZE, camera_heights=SIZE, camera_depths=not rgb_only,
                               obj_registries=('lightwheel',), render_onscreen=False, generative_textures=False)
         self.obs = self.env.reset()
         self.sim = self.env.sim
@@ -141,6 +151,8 @@ class Kitchen:
     def waypoint(self, action):
         current, matrix = self.tcp()
         if 'pixel' in action:
+            if self.rgb_only:
+                raise ValueError('RGB-only mode requires an absolute xyz waypoint')
             u, v = vector(action['pixel'], 2)
             if not (0 < u < SIZE-1 and 0 < v < SIZE-1):
                 raise ValueError('Pixel must be inside the image')
@@ -232,14 +244,15 @@ def record(kitchen, task, report):
 
 def rollout(kitchen, opts, video):
     language = kitchen.env.get_ep_meta()['lang']
-    history = [{'role': 'system', 'content': SYSTEM}, {'role': 'user', 'content': language}]
+    history = [{'role': 'system', 'content': kitchen.system_prompt}, {'role': 'user', 'content': language}]
     turns, actions = [], []
     initial = kitchen.digest()
     stop = 'control_budget'
     success = False
     config = {'task': opts.task, 'seed': opts.seed, 'instruction': language, 'model': MODEL, 'effort': EFFORT,
               'benchmark_split': 'target', 'object_registries': ['lightwheel'], 'base_commands': 'fixed',
-              'control_hz': 20, 'control_step_budget': opts.steps, 'initial_state_sha256': initial}
+              'control_hz': 20, 'control_step_budget': opts.steps, 'initial_state_sha256': initial,
+              'rgb_only': kitchen.rgb_only}
     video.write(screen(kitchen, opts.task, 'Start').tobytes())
     while kitchen.steps < opts.steps:
         print('API', len(turns)+1, 'step', kitchen.steps, flush=True)
@@ -289,8 +302,11 @@ def main():
     parser.add_argument('--task', default='CloseDrawer')
     parser.add_argument('--seed', type=int, default=SEED)
     parser.add_argument('--steps', type=int, default=380)
+    parser.add_argument('--rgb-only', action='store_true', help='Disable camera depth and use absolute XYZ actions')
     opts = parser.parse_args()
-    kitchen = Kitchen(opts.task, opts.seed)
+    report = json.loads(Path('robocasa365-api-results.json').read_text()) if opts.mode == 'render' else None
+    rgb_only = report.get('rgb_only', False) if report is not None else opts.rgb_only
+    kitchen = Kitchen(opts.task, opts.seed, rgb_only=rgb_only)
     try:
         if opts.mode == 'check':
             print('READY', opts.task, kitchen.env.get_ep_meta()['lang'], kitchen.composite._action_split_indexes,
@@ -306,7 +322,7 @@ def main():
                 if video.wait():
                     raise RuntimeError('Video encoding failed')
         else:
-            record(kitchen, opts.task, json.loads(Path('robocasa365-api-results.json').read_text()))
+            record(kitchen, opts.task, report)
     finally:
         kitchen.env.close()
 

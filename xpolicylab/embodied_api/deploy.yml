@@ -1,0 +1,11 @@
+policy_name: embodied_api
+protocol: ws
+host: 127.0.0.1
+port: 18765
+env_cfg_type: arx_x5
+action_type: ee
+eval_batch: false
+max_api_calls: 40
+image_size: 384
+max_translation_m: 0.10
+ws_ping_timeout_s: 240

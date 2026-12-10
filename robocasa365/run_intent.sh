@@ -17,6 +17,9 @@ cd -- "$1"
 prefix="$PWD/shared-prefix.json"
 runner="$scripts/robocasa365_intent.py"
 options=(--prefix-path "$prefix" --seed "$seed")
+if [[ ${ROBOCASA_RGB_ONLY:-0} == 1 ]]; then
+    options+=(--rgb-only)
+fi
 
 "$python_bin" -u "$runner" prefix "${options[@]}" | tee prefix.log
 pids=()
